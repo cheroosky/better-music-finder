@@ -52,12 +52,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
     parser.add_argument("--history", action="store_true", help="show songs found before")
     parser.add_argument("--forget", action="store_true", help="delete the history")
+    parser.add_argument("--wrong", action="store_true",
+                        help="the last song was wrong: forget it")
     options = parser.parse_args(argv)
     history = History()
 
     if options.forget:
         history.clear()
         print("The history is deleted.")
+        return 0
+    if options.wrong:
+        title = history.wrong()
+        print(f"Forgot {title}. Try the clip again." if title else "There is nothing to forget.")
         return 0
     if options.history:
         songs = history.songs()

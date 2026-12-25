@@ -29,9 +29,13 @@ class History:
             return  # the same clip again
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
+            whole = not self.file.exists() or self.file.read_bytes()[-1:] in (b"", b"\n")
             with open(self.file, "a", encoding="utf-8",
                       opener=lambda path, flags: os.open(path, flags, 0o600)) as file:
-                file.write(json.dumps({"when": int(time.time()), **kept}, ensure_ascii=False) + "\n")
+                # A line that was cut off must not swallow this one.
+                start = "" if whole else "\n"
+                file.write(start + json.dumps({"when": int(time.time()), **kept},
+                                              ensure_ascii=False) + "\n")
         except OSError:
             pass
 
@@ -58,11 +62,29 @@ class History:
         for file in self.recordings.glob("*.npz"):
             file.unlink(missing_ok=True)
 
+    def wrong(self) -> str:
+        """Forget the newest song, so that it is not recognised again. Returns its title."""
+        song = next(iter(self.songs(1)), None)
+        if not song:
+            return ""
+        same = (song["title"], song.get("artist"))
+        kept = [one for one in reversed(self.songs(10**9)) if (one["title"], one.get("artist")) != same]
+        part = self.file.with_suffix(".part")
+        with open(part, "w", encoding="utf-8",
+                  opener=lambda path, flags: os.open(path, flags, 0o600)) as file:
+            file.writelines(json.dumps(one, ensure_ascii=False) + "\n" for one in kept)
+        part.replace(self.file)
+        self._recording(*same).unlink(missing_ok=True)
+        return song["title"]
+
+    def _recording(self, title: str, artist: str | None) -> Path:
+        name = hashlib.sha256(f"{title}\n{artist}".encode()).hexdigest()[:24]
+        return self.recordings / f"{name}.npz"
+
     def remember(self, song: dict, picture: np.ndarray, tone: np.ndarray) -> None:
-        name = hashlib.sha256(f"{song['title']}\n{song['artist']}".encode()).hexdigest()[:24]
         try:
             self.recordings.mkdir(parents=True, exist_ok=True)
-            np.savez_compressed(self.recordings / f"{name}.npz", picture=picture.astype(np.float16), tone=tone,
+            np.savez_compressed(self._recording(song["title"], song["artist"]), picture=picture.astype(np.float16), tone=tone,
                                 song=json.dumps(song))
             files = sorted(self.recordings.glob("*.npz"), key=lambda f: f.stat().st_mtime)
             for file in files[:-KEPT]:

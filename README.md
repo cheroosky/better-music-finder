@@ -23,6 +23,7 @@ name-that-edit "https://..."   # a TikTok, YouTube or other link
 name-that-edit --listen        # whatever this computer is playing
 name-that-edit --mic           # the microphone
 name-that-edit --history       # songs found before (--forget deletes them)
+name-that-edit --wrong         # forget the last song, if it was wrong
 ```
 
 The window can also keep the last 30 seconds ready, for a song that just ended.

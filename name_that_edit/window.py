@@ -123,6 +123,9 @@ def make_server(job: Job, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
             if self.path == "/forget":
                 job.history.clear()
                 return self._send(200, b"{}")
+            if self.path == "/wrong":
+                job.history.wrong()
+                return self._send(200, b"{}")
             if self.path == "/ready":
                 try:
                     job.keep_listening(body == b"on")

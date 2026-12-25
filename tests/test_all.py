@@ -213,9 +213,14 @@ def test_known_songs_need_no_lookup(songs, tmp_path):
     with open(tmp_path / "h.jsonl", "a") as file:
         file.write('{"title": "cut')
     assert len(history.songs()) == 2
+    history.add({"title": "Bad", "artist": "Z"})
+    history.remember({"title": "Bad", "artist": "Z"}, picture(songs["wrong"]), tone(songs["wrong"]))
+    assert history.wrong() == "Bad" and len(history.songs()) == 2 and len(history.known()) == 1
+    assert (tmp_path / "h.jsonl").stat().st_mode & 0o077 == 0
     history.add(history.songs()[0])
     assert len(history.songs()) == 2
     history.clear()
+    assert history.wrong() == ""
     assert history.songs() == [] and history.known() == []
 
 
@@ -395,7 +400,7 @@ def test_window_only_answers_its_own_page(tmp_path):
     try:
         assert key.encode() in urllib.request.urlopen(address).read()
         for path, headers, data in [("/", {}, None), ("/state", {}, None), ("/listen", {}, b""), ("/history", {}, None),
-                                    ("/forget", {}, b""), ("/ready", {}, b"on"),
+                                    ("/forget", {}, b""), ("/wrong", {}, b""), ("/ready", {}, b"on"),
                                     ("/state", {"X-Key": key, "Host": "evil.example"}, None)]:
             with pytest.raises(urllib.error.HTTPError):
                 urllib.request.urlopen(urllib.request.Request(base + path, data, headers))

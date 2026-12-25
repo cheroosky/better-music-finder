@@ -16,6 +16,7 @@ input[type=url]{font:inherit;min-width:0;padding:11px 14px;border-radius:10px;bo
 .check{display:flex;gap:8px;align-items:center;margin-bottom:16px;color:var(--soft)}.check input{accent-color:var(--go);width:18px;height:18px}
 #art{float:right;width:96px;height:96px;border-radius:8px;margin:0 0 8px 16px;object-fit:cover}
 #past{clear:both;margin-top:20px}#past summary{cursor:pointer;color:var(--soft)}#past ul{list-style:none;margin:10px 0;padding:0;max-height:260px;overflow:auto}#past li{padding:7px 0;border-bottom:1px solid var(--line)}#past small{color:var(--soft)}
+.wrong{margin-top:12px;padding:7px 12px;font-size:14px}
 body.drop{outline:4px dashed var(--go);outline-offset:-12px}
 </style></head><body><main>
 <h1>Name That Edit</h1><p>Finds the song, even when it is sped up, slowed or pitched.</p>
@@ -26,7 +27,7 @@ body.drop{outline:4px dashed var(--go);outline-offset:-12px}
 <div id="out" aria-live="polite"><p>Play something and press Listen, or drop a file here.</p></div>
 <details id="past"><summary>Songs found before</summary><ul></ul><button id="forget" type="button">Delete this list</button></details>
 </main><script>
-const key="{{KEY}}",$=s=>document.querySelector(s),out=$("#out"),buttons=[...document.querySelectorAll("button:not(#forget)")];
+const key="{{KEY}}",$=s=>document.querySelector(s),out=$("#out"),offerWrong=()=>{const b=el("button","Wrong song","wrong");b.type="button";b.onclick=async()=>{try{await post("/wrong","");b.replaceWith(el("p","Forgotten. A longer or cleaner clip may help."));if($("#past").open)past()}catch{gone()}};out.append(b)},buttons=[...document.querySelectorAll("button:not(#forget)")];
 const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
 const busy=on=>buttons.forEach(b=>b.disabled=on);
 async function send(path,body){busy(true);out.replaceChildren(el("p","Starting"));
@@ -42,7 +43,7 @@ function show(s){const r=s.result;out.replaceChildren();if(r&&/^https:/.test(r.a
  if(r&&r.title&&i==0){out.append(el("h2",r.title),el("p",r.artist))}
  else if(t.startsWith("This clip: "))out.append(el("div",t.slice(11).replace(/^./,c=>c.toUpperCase()),"edit"));
  else if(/^https:\/\//.test(t)){const a=el("a","Open the song");a.href=t;a.target="_blank";a.rel="noreferrer";out.append(a)}
- else out.append(el("p",t))})}
+ else out.append(el("p",t))});if(r&&r.title)offerWrong()}
 const post=(path,body)=>fetch(path,{method:"POST",headers:{"X-Key":key},body});
 $("#ready").onchange=async e=>{const box=e.target;try{const r=await post("/ready",box.checked?"on":"off");if(!r.ok){box.checked=false;out.replaceChildren(el("p","Sorry, "+(await r.json()).error))}}catch{gone()}};
 async function past(){try{const songs=await(await fetch("/history",{headers:{"X-Key":key}})).json(),ul=$("#past ul");
