@@ -52,7 +52,7 @@ class FakeShazam:
 
 
 def finder(songs, *answers, listed=()):
-    return Finder(FakeShazam(*answers), search=lambda words: list(listed),
+    return Finder(FakeShazam(*answers), search=lambda words: list(listed), search_more=lambda words: [],
                   preview=lambda name: picture(songs[name]) if name in songs else None)
 
 
@@ -122,6 +122,14 @@ def test_remix_leads_to_the_original(songs):
     assert (result.artist, result.certainty, result.lookups) == ("B", "confirmed", 1)
     assert find.bare_title("Resonance - Johnny Silverhand") == "Resonance"
     assert find.bare_title("(I Can't Get No) Satisfaction") == "(I Can't Get No) Satisfaction"
+
+
+def test_second_source_is_used_when_the_first_has_nothing(songs):
+    search = finder(songs, listed=[Song("Wrong", "A", "wrong")])
+    asked = []
+    search.search_more = lambda words: asked.append(words) or [Song("Right", "B", "right")]
+    result = search.find(songs["right"][:14 * RATE], ["right", "Right"])
+    assert (result.title, result.certainty, asked) == ("Right", "confirmed", ["right"])
 
 
 def test_one_unproven_answer_is_unsure_and_two_are_likely(songs):

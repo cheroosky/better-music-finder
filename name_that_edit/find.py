@@ -72,11 +72,12 @@ class Result:
 class Finder:
     def __init__(self, shazam: Shazam | None = None, say: Callable[[str], None] = lambda text: None,
                  search: Callable[..., list[store.Song]] = store.search,
+                 search_more: Callable[..., list[store.Song]] = store.search_soundcloud,
                  preview: Callable[[str], np.ndarray | None] = store.preview_picture,
                  most_lookups: int = 11) -> None:
         self.say = say
         self.shazam = shazam or Shazam(say)
-        self.search, self.preview = search, preview
+        self.search, self.search_more, self.preview = search, search_more, preview
         self.most_lookups = most_lookups
         self._previews: dict[str, np.ndarray | None] = {}
 
@@ -94,17 +95,21 @@ class Finder:
 
     def _by_name(self, words: str) -> Result | None:
         """A song with this name that really is in the clip, or the songs of a mashup."""
-        if found := self._one_by_name(words):
-            return found
-        found = [song for part in parts_of(words) if (song := self._one_by_name(part))]
+        if words.casefold() in self._searched:
+            return None
+        self._searched.add(words.casefold())
+        for search in (self.search, self.search_more):
+            if found := self._one_by_name(words, search):
+                return found
+        found = [song for part in parts_of(words) if (song := self._one_by_name(part, self.search))]
         if not found:
             return None
         names = dict.fromkeys(f"{song.title} by {song.artist}" for song in found)
         found[0].mixed_with = list(names)[1:]
         return found[0]
 
-    def _one_by_name(self, words: str) -> Result | None:
-        songs = self.search(words)
+    def _one_by_name(self, words: str, search: Callable[..., list[store.Song]]) -> Result | None:
+        songs = search(words)
         with ThreadPoolExecutor(4) as pool:  # downloads mostly wait
             likes = list(pool.map(self._fits, [song.preview for song in songs]))
         fits = [(like, song) for like, song in zip(likes, songs) if like]
@@ -136,6 +141,7 @@ class Finder:
         """`names` are guesses from elsewhere, such as comments. They are only
         believed when the recording matches."""
         self.samples = samples
+        self._searched: set[str] = set()
         self.clip_picture = picture(samples)
         for name in names:
             self.say(f"Checking “{name}”")

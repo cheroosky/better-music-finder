@@ -1,4 +1,4 @@
-"""Find songs by name in Apple's public search, and fetch their previews."""
+"""Find songs by name on Apple's site and SoundCloud, and fetch them to compare."""
 
 from __future__ import annotations
 
@@ -7,11 +7,15 @@ import tempfile
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
 from .audio import AudioError, load
 from .compare import picture
+
+
+LONGEST = 420  # seconds; longer ones are mostly mixes and loops
 
 
 @dataclass(frozen=True)
@@ -40,7 +44,49 @@ def search(words: str, limit: int = 8) -> list[Song]:
         return []
 
 
+def search_soundcloud(words: str, limit: int = 6) -> list[Song]:
+    """Edits, mashups and small artists are often only here. Best effort too."""
+    import yt_dlp
+
+    from .sources import Quiet
+
+    options = {"quiet": True, "extract_flat": True, "logger": Quiet(), "socket_timeout": 20}
+    try:
+        with yt_dlp.YoutubeDL(options) as loader:
+            found = loader.extract_info(f"scsearch{limit}:{words[:120]}", download=False)
+        return [Song(s["title"], s.get("uploader") or "someone on SoundCloud", s["webpage_url"],
+                     s["webpage_url"])
+                for s in found.get("entries") or []
+                if s and s.get("title") and _on_soundcloud(s.get("webpage_url") or "")
+                and 20 <= (s.get("duration") or 0) <= LONGEST]
+    except (yt_dlp.utils.YoutubeDLError, OSError, AttributeError, TypeError):
+        return []
+
+
+def _on_soundcloud(address: str) -> bool:
+    return address.startswith("https://soundcloud.com/")
+
+
+def _whole_track(address: str) -> np.ndarray | None:
+    import yt_dlp
+
+    from .sources import Quiet
+
+    with tempfile.TemporaryDirectory(prefix="name-that-edit-") as folder:
+        options = {"format": "bestaudio/best", "outtmpl": f"{folder}/track.%(ext)s", "quiet": True,
+                   "noprogress": True, "noplaylist": True, "logger": Quiet(), "socket_timeout": 20,
+                   "max_filesize": 60_000_000}
+        try:
+            with yt_dlp.YoutubeDL(options) as loader:
+                loader.download([address])
+            return picture(load(next(Path(folder).iterdir()), LONGEST))
+        except (yt_dlp.utils.YoutubeDLError, OSError, StopIteration, AudioError):
+            return None
+
+
 def preview_picture(address: str) -> np.ndarray | None:
+    if _on_soundcloud(address):
+        return _whole_track(address)
     try:
         with tempfile.NamedTemporaryFile(suffix=".m4a") as file:
             file.write(_get(address))

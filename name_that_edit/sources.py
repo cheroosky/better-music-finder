@@ -49,7 +49,7 @@ def from_link(link: str) -> tuple[np.ndarray, list[str]]:
         options = {
             "format": "bestaudio/best", "outtmpl": f"{folder}/audio.%(ext)s", "quiet": True,
             "no_warnings": True, "noprogress": True, "noplaylist": True, "playlist_items": "1",
-            "max_filesize": 300_000_000, "logger": _Quiet(),
+            "max_filesize": 300_000_000, "logger": Quiet(),
         }
         try:
             with yt_dlp.YoutubeDL(options) as loader:
@@ -68,7 +68,7 @@ def from_link(link: str) -> tuple[np.ndarray, list[str]]:
     return samples, names
 
 
-class _Quiet:
+class Quiet:
     def debug(self, text: str) -> None: ...
     warning = error = info = debug
 

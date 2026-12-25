@@ -32,7 +32,8 @@ has been tested.
 1. It works out how far the clip is from standard tuning. Speeding a song up puts it out of tune, so this leaves only
    a few speeds to try.
 2. It undoes the most likely edits and asks Shazam, with four guesses in each lookup.
-3. It compares the clip with the real recording's 30-second preview at every speed and pitch. Shazam often names a
+3. It compares the clip with the real recording at every speed and pitch: Apple's 30-second preview, or else the track
+   on SoundCloud. Shazam often names a
    cover, a remix or a wrong song for edited audio. This step catches that, and gives the exact edit.
 
 For links it first tries names from the page and from TikTok comments. These are only believed when step 3 agrees.
@@ -57,10 +58,11 @@ This is a small test, and it favours the "confirmed" step, because the clips wer
 ## Good to know
 
 - "Confirmed" means the recording matched. "Likely" means separate lookups agreed. "Not sure" means one lookup said so.
-- A clip can only be confirmed when it overlaps the part of the song in the preview.
+- A clip can only be confirmed when it overlaps the part of the song in Apple's preview, or when the track is on
+  SoundCloud.
 - Shazam allows about three lookups a minute, so a hard clip can take four minutes or more. Easy ones take seconds.
 - It uses Shazam through [shazamio](https://github.com/shazamio/ShazamIO), which is not official and could stop working.
-- Shazam gets a fingerprint of the clip, not the sound. Song names are searched on Apple's site. Recordings and
+- Shazam gets a fingerprint of the clip, not the sound. Song names are searched on Apple's site and SoundCloud. Recordings and
   downloads are deleted straight after.
 - It can't find songs that neither Shazam nor a name on the page leads to.
 
