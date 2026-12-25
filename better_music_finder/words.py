@@ -83,7 +83,7 @@ def search(name: str) -> list[Lyrics]:
         return []
     request = urllib.request.Request(
         "https://lrclib.net/api/search?" + urllib.parse.urlencode({"q": words[:120]}),
-        headers={"User-Agent": "name-that-edit"})
+        headers={"User-Agent": "better-music-finder"})
     try:
         with urllib.request.urlopen(request, timeout=20) as answer:
             found = json.loads(answer.read(5_000_000))

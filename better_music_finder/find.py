@@ -65,6 +65,7 @@ class Result:
     # lookups agree. "words": the sung words match, but not the recording.
     # "unsure": one lookup said so. "": nothing found.
     certainty: str = ""
+    score: float = 0.0  # likeness to the real recording, when confirmed
     speed: float | None = None  # known only when confirmed
     semitones: float | None = None
     heard_as: str = ""  # the edited release it was first recognised as
@@ -111,7 +112,8 @@ class Finder:
 
     def _confirmed(self, like: Likeness, title: str, artist: str, link: str,
                    address: str, artwork: str = "") -> Result:
-        result = Result(title, artist, link, "confirmed", like.speed, like.semitones, artwork=artwork)
+        result = Result(title, artist, link, "confirmed", like.score, like.speed,
+                        like.semitones, artwork=artwork)
         recording = self._previews.get(address)
         if recording is None:
             return result
@@ -130,7 +132,7 @@ class Finder:
         if not fits:
             return None
         like, song, sound = max(fits, key=lambda fit: fit[0].score)
-        return Result(song["title"], song["artist"], song["link"], "confirmed", like.speed,
+        return Result(song["title"], song["artist"], song["link"], "confirmed", like.score, like.speed,
                       like.semitones, artwork=song.get("artwork", ""),
                       effects=self._effects(like, sound))
 
@@ -156,16 +158,29 @@ class Finder:
         for search in (self.search, *self.search_more):
             for name in names:
                 if found := self._one_by_name(name, search):
+                    # The clip may be just one of the songs, which then fits better.
+                    parts = self._parts_by_name([name])
+                    if parts and parts.score > found.score + 0.05:
+                        return parts
+                    if search is not self.search:
+                        # An upload is often named "Artist - Title" and may be an official song.
+                        name = " ".join(re.sub(r"[(\[][^)\]]*[)\]]", " ", plain_title(found.title)).split())
+                        official = self._one_by_name(name, self.search) if name else None
+                        if official and official.score > found.score - 0.15:
+                            return official
                     return found
-        found = {}
+        return self._parts_by_name(names)
+
+    def _parts_by_name(self, names: Iterable[str]) -> Result | None:
+        found: dict[str, Result] = {}
         for part in dict.fromkeys(part for name in names for part in parts_of(name)):
             if song := self._one_by_name(part, self.search):
                 found.setdefault(f"{song.title} by {song.artist}", song)
         if not found:
             return None
-        first = next(iter(found.values()))
-        first.mixed_with = list(found)[1:]
-        return first
+        best = max(found, key=lambda name: found[name].score)
+        found[best].mixed_with = [name for name in found if name != best]
+        return found[best]
 
     def _one_by_name(self, words: str, search: Callable[..., list[store.Song]]) -> Result | None:
         songs = search(words)

@@ -1,9 +1,9 @@
-# Name That Edit
+# Better Music Finder
 
 Names a song even when it is sped up, slowed, pitched, talked over or part of a mashup.
 
 ```
-$ name-that-edit "https://www.tiktok.com/..."
+$ better-music-finder "https://www.tiktok.com/..."
 
 Levels by Avicii
 This clip: sped up to 1.25x
@@ -17,13 +17,13 @@ You need Python 3.10 or newer and [ffmpeg](https://ffmpeg.org) with rubberband, 
 ```bash
 pip install .                  # or pip install '.[lyrics]' to recognise covers by their words
 
-name-that-edit                 # open the window
-name-that-edit clip.mp3        # a file, audio or video
-name-that-edit "https://..."   # a TikTok, YouTube or other link
-name-that-edit --listen        # whatever this computer is playing
-name-that-edit --mic           # the microphone
-name-that-edit --history       # songs found before (--forget deletes them)
-name-that-edit --wrong         # forget the last song, if it was wrong
+better-music-finder                 # open the window
+better-music-finder clip.mp3        # a file, audio or video
+better-music-finder "https://..."   # a TikTok, YouTube or other link
+better-music-finder --listen        # whatever this computer is playing
+better-music-finder --mic           # the microphone
+better-music-finder --history       # songs found before (--forget deletes them)
+better-music-finder --wrong         # forget the last song, if it was wrong
 ```
 
 The window can also keep the last 30 seconds ready, for a song that just ended.
@@ -57,8 +57,8 @@ in noise or filtered like a phone speaker.
 | | Right song and artist | Right title, but a cover or bootleg | Wrong song | Nothing |
 |---|---|---|---|---|
 | One plain Shazam lookup | 5 | 8 | 4 | 7 |
-| Name That Edit, first run | 21 | 0 | 0 | 3 |
-| Name That Edit, now | 23 | 0 | 0 | 1 |
+| Better Music Finder, first run | 21 | 0 | 0 | 3 |
+| Better Music Finder, now | 23 | 0 | 0 | 1 |
 
 The three misses in the first run had the pitch raised and the tempo lowered separately. They led to two fixes, and only
 those three clips were run again. One of them was checked by replaying Shazam's recorded answers. Three new clips with

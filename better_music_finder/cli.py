@@ -42,7 +42,7 @@ def in_words(result: Result) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="name-that-edit",
+        prog="better-music-finder",
         description="Name a song even when it is sped up, slowed or pitched.")
     parser.add_argument("source", nargs="?",
                         help="a file or a link. Leave it out to open the window")

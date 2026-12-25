@@ -31,7 +31,7 @@ class Heard:
 
 def _cache() -> Path:
     base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(base) / "name-that-edit" / "lookups.json"
+    return Path(base) / "better-music-finder" / "lookups.json"
 
 
 def parse(answer: dict) -> Heard | None:

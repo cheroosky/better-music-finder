@@ -47,7 +47,7 @@ def from_link(link: str) -> tuple[Clip, list[str]]:
 
     from .comments import read_hints
 
-    with tempfile.TemporaryDirectory(prefix="name-that-edit-") as folder:
+    with tempfile.TemporaryDirectory(prefix="better-music-finder-") as folder:
         options = {
             "format": "bestaudio/best", "outtmpl": f"{folder}/audio.%(ext)s", "quiet": True,
             "no_warnings": True, "noprogress": True, "noplaylist": True, "playlist_items": "1",

@@ -6,17 +6,17 @@ import urllib.request
 import numpy as np
 import pytest
 
-from name_that_edit import find, window
-from name_that_edit import words
-from name_that_edit.audio import RATE, AudioError, Clip, change, load, load_clip, off_tune, to_wav
-from name_that_edit.compare import compare, picture
-from name_that_edit.find import Finder, describe, plain_title
-from name_that_edit.guesses import ranked_edits
-from name_that_edit.history import History
-from name_that_edit.shazam import Heard, LookupFailed, Shazam, parse
-from name_that_edit.sources import _names_from_player, is_link, names_from
-from name_that_edit.store import Recording, Song
-from name_that_edit.tone import effects, goes_round, tone
+from better_music_finder import find, window
+from better_music_finder import words
+from better_music_finder.audio import RATE, AudioError, Clip, change, load, load_clip, off_tune, to_wav
+from better_music_finder.compare import compare, picture
+from better_music_finder.find import Finder, describe, plain_title
+from better_music_finder.guesses import ranked_edits
+from better_music_finder.history import History
+from better_music_finder.shazam import Heard, LookupFailed, Shazam, parse
+from better_music_finder.sources import _names_from_player, is_link, names_from
+from better_music_finder.store import Recording, Song
+from better_music_finder.tone import effects, goes_round, tone
 
 
 def tune(seed, seconds=24):
@@ -170,6 +170,22 @@ def test_official_releases_come_before_uploads(songs):
     assert search.find(songs["right"][:14 * RATE]).artist == "Real"
 
 
+def test_upload_leads_to_the_official_song(songs):
+    search = finder(songs)
+    search.search = lambda words: [Song("Right", "Band", "right")] if words == "Band - Right" else []
+    search.search_more = (lambda words: [Song("Band - Right [tape rip]", "uploader", "right")],)
+    assert search.find(songs["right"][:14 * RATE], ["right tape"]).artist == "Band"
+
+
+def test_one_song_is_not_called_a_mashup(songs):
+    mashup = songs["right"] + songs["other"]
+    catalogue = {"right x other": Song("Right X Other", "DJ", "mashup"), "right": Song("Right", "B", "right")}
+    search = finder({**songs, "mashup": mashup})
+    search.search = lambda words: [catalogue[words]] if words in catalogue else []
+    assert search.find(songs["right"][:14 * RATE], ["right x other"]).title == "Right"
+    assert search.find(mashup[:14 * RATE], ["right x other"]).title == "Right X Other"
+
+
 def noise(seconds, seed=9):
     return np.random.default_rng(seed).normal(0, 0.2, int(seconds * RATE)).astype(np.float32)
 
@@ -299,7 +315,9 @@ def test_mashup_names_are_split_and_each_song_is_checked(songs):
     search = finder(songs)
     search.search = lambda words: [catalogue[words]] if words in catalogue else []
     result = search.find(both, ["right x wrong x other"])
-    assert (result.title, result.mixed_with, result.lookups) == ("Right", ["Other by C"], 0)
+    # The one that fits best is named first.
+    assert {f"{result.title} by {result.artist}", *result.mixed_with} == {"Right by B", "Other by C"}
+    assert result.lookups == 0
     assert find.parts_of("X Gon' Give It") == [] and find.parts_of("a song x b side") == ["a song", "b side"]
 
 

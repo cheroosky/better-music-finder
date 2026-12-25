@@ -144,7 +144,7 @@ def make_server(job: Job, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
                     return from_link(link)
             elif self.path == "/file" and body:
                 def get(say: Any) -> Any:
-                    with tempfile.NamedTemporaryFile(prefix="name-that-edit-") as file:
+                    with tempfile.NamedTemporaryFile(prefix="better-music-finder-") as file:
                         file.write(body)
                         file.flush()
                         return load_clip(file.name), []
@@ -159,7 +159,7 @@ def make_server(job: Job, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
 def run() -> int:
     job = Job()
     server, address = make_server(job)
-    print(f"Name That Edit is open at {address}\nPress Ctrl+C to close it.", flush=True)
+    print(f"Better Music Finder is open at {address}\nPress Ctrl+C to close it.", flush=True)
     webbrowser.open(address)
     try:
         server.serve_forever()

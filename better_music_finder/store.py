@@ -91,7 +91,7 @@ def _whole_track(address: str) -> Recording | None:
 
     from .sources import Quiet
 
-    with tempfile.TemporaryDirectory(prefix="name-that-edit-") as folder:
+    with tempfile.TemporaryDirectory(prefix="better-music-finder-") as folder:
         options = {"format": "bestaudio/best", "outtmpl": f"{folder}/track.%(ext)s", "quiet": True,
                    "noprogress": True, "noplaylist": True, "logger": Quiet(), "socket_timeout": 20,
                    "max_filesize": 60_000_000}

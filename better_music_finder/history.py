@@ -14,7 +14,7 @@ KEPT = 40  # recordings
 
 
 def _home(variable: str, fallback: str) -> Path:
-    return Path(os.environ.get(variable) or Path.home() / fallback) / "name-that-edit"
+    return Path(os.environ.get(variable) or Path.home() / fallback) / "better-music-finder"
 
 
 class History:
