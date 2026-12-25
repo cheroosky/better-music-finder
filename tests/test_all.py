@@ -7,13 +7,16 @@ import numpy as np
 import pytest
 
 from name_that_edit import find, window
-from name_that_edit.audio import RATE, AudioError, change, load, off_tune, to_wav
+from name_that_edit import words
+from name_that_edit.audio import RATE, AudioError, Clip, change, load, load_clip, off_tune, to_wav
 from name_that_edit.compare import compare, picture
 from name_that_edit.find import Finder, describe, plain_title
 from name_that_edit.guesses import ranked_edits
+from name_that_edit.history import History
 from name_that_edit.shazam import Heard, LookupFailed, Shazam, parse
-from name_that_edit.sources import is_link, names_from
-from name_that_edit.store import Song
+from name_that_edit.sources import _names_from_player, is_link, names_from
+from name_that_edit.store import Recording, Song
+from name_that_edit.tone import effects, goes_round, tone
 
 
 def tune(seed, seconds=24):
@@ -51,9 +54,37 @@ class FakeShazam:
         return answer
 
 
-def finder(songs, *answers, listed=()):
-    return Finder(FakeShazam(*answers), search=lambda words: list(listed), search_more=lambda words: [],
-                  preview=lambda name: picture(songs[name]) if name in songs else None)
+class FakeWords:
+    """Knows the words of one song, and "hears" them when told to."""
+
+    def __init__(self, title="", on=False):
+        self.title, self.on, self.reads = title, on, 0
+
+    def available(self):
+        return self.on
+
+    def search(self, name):
+        return [words.Lyrics(self.title, "Writer", "")] if self.title in name else []
+
+    def read(self, samples, say):
+        self.reads += 1
+        return ["la"]
+
+    def match(self, heard, songs):
+        return songs[0]
+
+
+class Plain(Finder):
+    """Takes bare samples, which most tests have."""
+
+    def find(self, clip, names=()):
+        return super().find(clip if isinstance(clip, Clip) else Clip(clip), names)
+
+
+def finder(songs, *answers, listed=(), history=None, sung=None):
+    return Plain(FakeShazam(*answers), search=lambda words: list(listed), search_more=(),
+                 preview=lambda name: Recording(picture(songs[name]), tone(songs[name]))
+                 if name in songs else None, history=history, words=sung or FakeWords())
 
 
 @pytest.mark.parametrize("pitch,tempo", [(1.25, 1.25), (0.8, 0.8), (1.0, 1.2), (0.841, 1.0), (1.26, 0.85)])
@@ -127,9 +158,118 @@ def test_remix_leads_to_the_original(songs):
 def test_second_source_is_used_when_the_first_has_nothing(songs):
     search = finder(songs, listed=[Song("Wrong", "A", "wrong")])
     asked = []
-    search.search_more = lambda words: asked.append(words) or [Song("Right", "B", "right")]
+    search.search_more = (lambda words: asked.append(words) or [Song("Right", "B", "right")],)
     result = search.find(songs["right"][:14 * RATE], ["right", "Right"])
     assert (result.title, result.certainty, asked) == ("Right", "confirmed", ["right"])
+
+
+def test_official_releases_come_before_uploads(songs):
+    search = finder(songs, Heard("Tune", "Coverer", "", "", 0.04))
+    search.search = lambda words: [Song("Tune", "Real", "right")] if words == "Tune" else []
+    search.search_more = (lambda words: [Song("Somebody's mashup", "X", "right")],)
+    assert search.find(songs["right"][:14 * RATE]).artist == "Real"
+
+
+def noise(seconds, seed=9):
+    return np.random.default_rng(seed).normal(0, 0.2, int(seconds * RATE)).astype(np.float32)
+
+
+def test_voice_in_the_middle_is_removed(songs):
+    music = songs["right"][:16 * RATE]
+    voice = tune(77, 16)[:len(music)] * 8
+    both = np.stack([music + voice, voice - 0.6 * music], 1)
+    clip = Clip.from_sides(both)
+    assert compare(picture(clip.samples), picture(songs["right"])).score < find.SAME_RECORDING
+    search = finder(songs, None, None, Heard("Right", "B", "", "right", 0.0))
+    result = search.find(clip)
+    assert (result.title, result.certainty, result.lookups) == ("Right", "confirmed", 3)
+
+
+def test_one_exact_answer_is_checked_again_without_the_voice(songs):
+    music, voice = songs["right"][:16 * RATE], songs["wrong"][:16 * RATE] * 6
+    clip = Clip.from_sides(np.stack([music + voice, voice - 0.6 * music], 1))
+    sampled = Heard("Speech", "Z", "", "", 0.0)
+    result = finder(songs, sampled, Heard("Right", "B", "", "right", 0.0)).find(clip)
+    assert (result.title, result.certainty, result.lookups) == ("Right", "confirmed", 2)
+    result = finder(songs, sampled).find(clip)
+    assert (result.title, result.certainty, result.lookups) == ("Speech", "likely", 2)
+    assert finder(songs).find(clip).lookups == 14
+
+
+def test_mono_has_no_voice_to_remove(songs):
+    music = songs["right"][:5 * RATE]
+    assert Clip.from_sides(np.stack([music, music], 1)).without_voice() is None
+    assert Clip.from_sides(np.stack([music, music * 0.98], 1)).without_voice() is None
+
+
+def test_known_songs_need_no_lookup(songs, tmp_path):
+    history = History(tmp_path / "h.jsonl", tmp_path / "r")
+    finder(songs, Heard("Right", "B", "l", "right", 0.0), history=history).find(songs["right"][:16 * RATE])
+    again = finder(songs, history=history).find(change(songs["right"][:20 * RATE], 1.2, 1.2))
+    assert (again.title, again.lookups, again.certainty) == ("Right", 0, "confirmed")
+    assert finder(songs, history=history).find(songs["wrong"][:14 * RATE]).title == ""
+    assert [s["edit"] for s in history.songs()] == ["sped up to 1.20x", "normal speed"]
+    assert (tmp_path / "h.jsonl").stat().st_mode & 0o077 == 0
+    with open(tmp_path / "h.jsonl", "a") as file:
+        file.write('{"title": "cut')
+    assert len(history.songs()) == 2
+    history.add(history.songs()[0])
+    assert len(history.songs()) == 2
+    history.clear()
+    assert history.songs() == [] and history.known() == []
+
+
+def test_words_prove_a_cover_but_a_recording_is_still_preferred(songs):
+    clip = songs["right"][:14 * RATE]
+    sung = FakeWords("Tune", on=True)
+    result = finder(songs, sung=sung).find(clip, ["Tune (Cover)", "Tune"])
+    assert (result.title, result.artist, result.certainty, result.lookups) == ("Tune", "Writer", "words", 1)
+    assert sung.reads == 1
+    result = finder(songs, Heard("Right", "B", "", "right", 0.0), sung=sung).find(clip, ["Tune"])
+    assert (result.title, result.certainty) == ("Right", "confirmed")
+    result = finder(songs, Heard("Tune (Remix)", "Z", "", "", 0.02), sung=sung).find(clip)
+    assert (result.title, result.certainty) == ("Tune", "words")
+
+
+def test_words_are_compared_by_letters():
+    text = "Hello darkness, my old friend\nI've come to talk with you again"
+    assert words.share("hello darkness my old friend ive come to talk", text) > 0.9
+    assert words.share("an entirely different song about summer rain", text) < words.SAME_WORDS
+    assert words.share("hello darkness", text) == 0.0  # too little to go by
+    songs = [words.Lyrics("Real - S", a, text) for a in ("Copy", "Real", "Real")]
+    assert words.match(["", "hello darkness my old friend ive come to talk"], songs) == words.Lyrics("S", "Real", text)
+    assert words.match([""], songs) is None
+
+
+def test_effects(songs):
+    song = songs["right"][:16 * RATE] + noise(16) * 0.2
+    plain = tone(song)
+    assert effects(plain, plain, 0) == []
+    assert effects(tone(change(song, 1.25, 1.25)), plain, 3.86) == []
+    spectrum = np.fft.rfft(song)
+    freq = np.fft.rfftfreq(len(song), 1 / RATE)
+    assert effects(tone(np.fft.irfft(spectrum * (freq < 1500))), plain, 0) == ["muffled"]
+    assert effects(tone(np.fft.irfft(spectrum * np.where(freq < 160, 6, 1))), plain, 0) == ["bass boosted"]
+    turn = 0.5 + 0.45 * np.sin(2 * np.pi * np.arange(len(song)) / RATE / 8)
+    assert goes_round(song * turn, song * (1 - turn)) and not goes_round(song, song * 0.5)
+
+
+def test_names_from_player():
+    def player(title, *artists):
+        return {"xesam:title": {"data": title}, "xesam:artist": {"data": list(artists)}}
+    assert _names_from_player(player("Song - YouTube", "Channel")) == ["Song Channel", "Song"]
+    assert _names_from_player(player("(3) Song")) == ["Song"]
+    assert _names_from_player(player("YouTube")) == [] and _names_from_player({}) == []
+
+
+def test_stereo_file(tmp_path, songs):
+    import wave
+    both = np.stack([songs["right"][:3 * RATE], songs["wrong"][:3 * RATE]], 1)
+    with wave.open(str(tmp_path / "s.wav"), "wb") as file:
+        file.setparams((2, 2, RATE, 0, "NONE", ""))
+        file.writeframes((both * 32767).astype("<i2").tobytes())
+    clip = load_clip(tmp_path / "s.wav")
+    assert len(clip.samples) == 3 * RATE and np.abs(clip.left - both[:, 0]).max() < 1e-3
 
 
 def test_one_unproven_answer_is_unsure_and_two_are_likely(songs):
@@ -247,14 +387,15 @@ def test_file_without_audio(tmp_path):
         load(tmp_path / "text.txt")
 
 
-def test_window_only_answers_its_own_page():
-    job = window.Job()
+def test_window_only_answers_its_own_page(tmp_path):
+    job = window.Job(History(tmp_path / "h", tmp_path / "r"))
     server, address = window.make_server(job)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base, key = address.rsplit("/", 1)
     try:
         assert key.encode() in urllib.request.urlopen(address).read()
-        for path, headers, data in [("/", {}, None), ("/state", {}, None), ("/listen", {}, b""),
+        for path, headers, data in [("/", {}, None), ("/state", {}, None), ("/listen", {}, b""), ("/history", {}, None),
+                                    ("/forget", {}, b""), ("/ready", {}, b"on"),
                                     ("/state", {"X-Key": key, "Host": "evil.example"}, None)]:
             with pytest.raises(urllib.error.HTTPError):
                 urllib.request.urlopen(urllib.request.Request(base + path, data, headers))

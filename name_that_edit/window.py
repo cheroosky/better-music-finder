@@ -12,11 +12,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from .audio import AudioError, load
+from .audio import AudioError, load_clip
 from .cli import in_words
 from .find import Finder
+from .history import History
 from .shazam import Shazam
-from .sources import from_link, is_link, listen
+from .sources import Listener, from_link, is_link, listen, names_playing
 
 LARGEST = 300_000_000
 
@@ -24,7 +25,9 @@ LARGEST = 300_000_000
 class Job:
     """One search at a time, because lookups are limited."""
 
-    def __init__(self) -> None:
+    def __init__(self, history: History | None = None) -> None:
+        self.history = history or History()
+        self.listener: Listener | None = None
         self.lock = threading.Lock()
         self.state: dict[str, Any] = {"busy": False, "step": "", "lines": [], "result": None}
 
@@ -36,14 +39,30 @@ class Job:
         threading.Thread(target=self._work, args=(get,), daemon=True).start()
         return True
 
+    def keep_listening(self, on: bool) -> None:
+        with self.lock:
+            if self.listener and (not on or not self.listener.running):
+                self.listener.close()
+                self.listener = None
+            if on and not self.listener:
+                self.listener = Listener()
+
+    def heard(self, say: Any) -> Any:
+        """The last 15 seconds, at once when the app was already listening."""
+        listener = self.listener
+        if listener and listener.running and listener.seconds >= 8:
+            return listener.last(15), names_playing()
+        say("Recording for 15 seconds")
+        return listen(15), names_playing()
+
     def say(self, text: str) -> None:
         self.state["step"] = text
 
     def _work(self, get: Any) -> None:
         lines, found = ["Something went wrong."], None
         try:
-            samples, names = get(self.say)
-            result = Finder(Shazam(self.say), self.say).find(samples, names)
+            clip, names = get(self.say)
+            result = Finder(Shazam(self.say), self.say, history=self.history).find(clip, names)
             lines, found = in_words(result), asdict(result)
         except AudioError as problem:
             lines = [f"Sorry, {problem}"]
@@ -82,7 +101,11 @@ def make_server(job: Job, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
                 self._send(200, page.replace("{{KEY}}", key).encode(), "text/html; charset=utf-8")
             elif self.path == "/state":
                 if self._allowed():
-                    self._send(200, json.dumps(job.state).encode())
+                    ready = bool(job.listener and job.listener.running)
+                    self._send(200, json.dumps({**job.state, "ready": ready}).encode())
+            elif self.path == "/history":
+                if self._allowed():
+                    self._send(200, json.dumps(job.history.songs(50)).encode())
             else:
                 self._send(404, b"{}")
 
@@ -97,12 +120,21 @@ def make_server(job: Job, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
                 self.close_connection = True
                 return self._send(413, b"{}")
             body = self.rfile.read(size)
-            if self.path in ("/listen", "/mic"):
-                microphone = self.path == "/mic"
-
+            if self.path == "/forget":
+                job.history.clear()
+                return self._send(200, b"{}")
+            if self.path == "/ready":
+                try:
+                    job.keep_listening(body == b"on")
+                except AudioError as problem:
+                    return self._send(500, json.dumps({"error": str(problem)}).encode())
+                return self._send(200, b"{}")
+            if self.path == "/listen":
+                get = job.heard
+            elif self.path == "/mic":
                 def get(say: Any) -> Any:
                     say("Recording for 15 seconds")
-                    return listen(15, microphone), []
+                    return listen(15, microphone=True), []
             elif self.path == "/link" and is_link(link := body.decode(errors="replace").strip()):
                 def get(say: Any) -> Any:
                     say("Opening the link")
@@ -112,7 +144,7 @@ def make_server(job: Job, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
                     with tempfile.NamedTemporaryFile(prefix="name-that-edit-") as file:
                         file.write(body)
                         file.flush()
-                        return load(file.name), []
+                        return load_clip(file.name), []
             else:
                 return self._send(400, b'{"error": "That is not a link or a file."}')
             self._send(200 if job.start(get) else 409, b"{}")
@@ -122,11 +154,14 @@ def make_server(job: Job, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
 
 
 def run() -> int:
-    server, address = make_server(Job())
+    job = Job()
+    server, address = make_server(job)
     print(f"Name That Edit is open at {address}\nPress Ctrl+C to close it.", flush=True)
     webbrowser.open(address)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        job.keep_listening(False)
     return 0

@@ -8,10 +8,12 @@ version = "0.1.0"
 description = "Name a song even when it is sped up, slowed or pitched"
 readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.26", "shazamio>=0.9", "aiohttp-retry>=2.9", "yt-dlp>=2025.1", "curl-cffi>=0.7"]
 
 [project.optional-dependencies]
+lyrics = ["faster-whisper>=1.1"]
 dev = ["pytest>=8"]
 
 [project.scripts]

@@ -13,15 +13,20 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--go);outline-off
 input[type=url]{font:inherit;min-width:0;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit}
 #out{min-height:150px;margin-top:20px;padding-top:20px;border-top:1px solid var(--line);overflow-wrap:anywhere}
 #out h2{margin:0;font-size:24px;line-height:1.25}#out .edit{color:var(--go);font-weight:650;margin:6px 0}a{color:var(--go)}
+.check{display:flex;gap:8px;align-items:center;margin-bottom:16px;color:var(--soft)}.check input{accent-color:var(--go);width:18px;height:18px}
+#art{float:right;width:96px;height:96px;border-radius:8px;margin:0 0 8px 16px;object-fit:cover}
+#past{clear:both;margin-top:20px}#past summary{cursor:pointer;color:var(--soft)}#past ul{list-style:none;margin:10px 0;padding:0;max-height:260px;overflow:auto}#past li{padding:7px 0;border-bottom:1px solid var(--line)}#past small{color:var(--soft)}
 body.drop{outline:4px dashed var(--go);outline-offset:-12px}
 </style></head><body><main>
 <h1>Name That Edit</h1><p>Finds the song, even when it is sped up, slowed or pitched.</p>
 <button id="listen">Listen to this computer</button>
+<label class="check"><input type="checkbox" id="ready"> Keep the last 30 seconds ready, for songs that just ended</label>
 <div class="row"><button id="mic">Use microphone</button><button id="pick">Choose a file</button><input id="file" type="file" accept="audio/*,video/*" hidden></div>
 <form class="row"><input type="url" id="link" aria-label="Link to a video" placeholder="Paste a TikTok or YouTube link" required><button class="fit">Find</button></form>
 <div id="out" aria-live="polite"><p>Play something and press Listen, or drop a file here.</p></div>
+<details id="past"><summary>Songs found before</summary><ul></ul><button id="forget" type="button">Delete this list</button></details>
 </main><script>
-const key="{{KEY}}",$=s=>document.querySelector(s),out=$("#out"),buttons=[...document.querySelectorAll("button")];
+const key="{{KEY}}",$=s=>document.querySelector(s),out=$("#out"),buttons=[...document.querySelectorAll("button:not(#forget)")];
 const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
 const busy=on=>buttons.forEach(b=>b.disabled=on);
 async function send(path,body){busy(true);out.replaceChildren(el("p","Starting"));
@@ -32,11 +37,20 @@ function gone(){busy(false);out.replaceChildren(el("p","The app was closed. Star
 async function watch(){let s;try{s=await(await fetch("/state",{headers:{"X-Key":key}})).json()}catch{return gone()}
  if(s.busy){out.replaceChildren(el("p",s.step));return setTimeout(watch,500)}
  busy(false);show(s)}
-function show(s){const r=s.result;out.replaceChildren();s.lines.forEach((t,i)=>{
+function show(s){const r=s.result;out.replaceChildren();if(r&&/^https:/.test(r.artwork)){const i=el("img","");i.id="art";i.alt="";i.src=r.artwork;i.referrerPolicy="no-referrer";i.onerror=()=>i.remove();out.append(i)}
+ if($("#past").open)past();s.lines.forEach((t,i)=>{
  if(r&&r.title&&i==0){out.append(el("h2",r.title),el("p",r.artist))}
  else if(t.startsWith("This clip: "))out.append(el("div",t.slice(11).replace(/^./,c=>c.toUpperCase()),"edit"));
  else if(/^https:\/\//.test(t)){const a=el("a","Open the song");a.href=t;a.target="_blank";a.rel="noreferrer";out.append(a)}
  else out.append(el("p",t))})}
+const post=(path,body)=>fetch(path,{method:"POST",headers:{"X-Key":key},body});
+$("#ready").onchange=async e=>{const box=e.target;try{const r=await post("/ready",box.checked?"on":"off");if(!r.ok){box.checked=false;out.replaceChildren(el("p","Sorry, "+(await r.json()).error))}}catch{gone()}};
+async function past(){try{const songs=await(await fetch("/history",{headers:{"X-Key":key}})).json(),ul=$("#past ul");
+ ul.replaceChildren(...songs.map(s=>{const li=el("li",s.title+(s.artist?" by "+s.artist:"")+" "),more=[new Date(s.when*1000).toLocaleDateString(),s.edit].filter(Boolean).join(", ");li.append(el("small",more));return li}));
+ if(!songs.length)ul.append(el("li","Nothing yet."))}catch{gone()}}
+$("#past").ontoggle=e=>{if(e.target.open)past()};
+$("#forget").onclick=async()=>{if(confirm("Delete the list of songs found before?")){await post("/forget","");past()}};
+fetch("/state",{headers:{"X-Key":key}}).then(r=>r.json()).then(s=>{$("#ready").checked=s.ready;if(s.busy){busy(true);watch()}}).catch(()=>{});
 $("#listen").onclick=()=>send("/listen");$("#mic").onclick=()=>send("/mic");$("#pick").onclick=()=>$("#file").click();
 $("#file").onchange=e=>{const f=e.target.files[0];if(f)send("/file",f);e.target.value=""};
 $("form").onsubmit=e=>{e.preventDefault();send("/link",$("#link").value.trim())};

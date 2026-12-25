@@ -26,6 +26,7 @@ class Heard:
     link: str
     preview: str
     skew: float  # how far off speed the clip still was, 0.01 for 1 %
+    artwork: str = ""
 
 
 def _cache() -> Path:
@@ -42,7 +43,8 @@ def parse(answer: dict) -> Heard | None:
     match = (answer.get("matches") or [{}])[0]
     skew = max(abs(match.get("timeskew") or 0), abs(match.get("frequencyskew") or 0))
     return Heard(track["title"].strip(), (track.get("subtitle") or "").strip(),
-                 track.get("url") or "", preview, skew)
+                 track.get("url") or "", preview, skew,
+                 (track.get("images") or {}).get("coverart") or "")
 
 
 class Shazam:

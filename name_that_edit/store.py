@@ -1,4 +1,4 @@
-"""Find songs by name on Apple's site and SoundCloud, and fetch them to compare."""
+"""Find songs by name on Apple's site, Deezer and SoundCloud, and fetch them to compare."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import numpy as np
 
 from .audio import AudioError, load
 from .compare import picture
+from .tone import tone
 
 
 LONGEST = 420  # seconds; longer ones are mostly mixes and loops
@@ -24,6 +25,13 @@ class Song:
     artist: str
     preview: str
     link: str = ""
+    artwork: str = ""
+
+
+@dataclass(frozen=True)
+class Recording:
+    picture: np.ndarray
+    tone: np.ndarray
 
 
 def _get(url: str) -> bytes:
@@ -38,9 +46,20 @@ def search(words: str, limit: int = 8) -> list[Song]:
     query = urllib.parse.urlencode({"term": words[:120], "entity": "song", "limit": limit})
     try:
         found = json.loads(_get(f"https://itunes.apple.com/search?{query}"))["results"]
-        return [Song(s["trackName"], s["artistName"], s["previewUrl"], s.get("trackViewUrl", ""))
+        return [Song(s["trackName"], s["artistName"], s["previewUrl"], s.get("trackViewUrl", ""),
+                     s.get("artworkUrl100", "").replace("100x100", "300x300"))
                 for s in found if s.get("previewUrl")]
     except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def search_deezer(words: str, limit: int = 8) -> list[Song]:
+    query = urllib.parse.urlencode({"q": words[:120], "limit": limit})
+    try:
+        found = json.loads(_get(f"https://api.deezer.com/search?{query}"))["data"]
+        return [Song(s["title"], s["artist"]["name"], s["preview"], s.get("link", ""),
+                     s.get("album", {}).get("cover_medium", "")) for s in found if s.get("preview")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return []
 
 
@@ -67,7 +86,7 @@ def _on_soundcloud(address: str) -> bool:
     return address.startswith("https://soundcloud.com/")
 
 
-def _whole_track(address: str) -> np.ndarray | None:
+def _whole_track(address: str) -> Recording | None:
     import yt_dlp
 
     from .sources import Quiet
@@ -79,18 +98,22 @@ def _whole_track(address: str) -> np.ndarray | None:
         try:
             with yt_dlp.YoutubeDL(options) as loader:
                 loader.download([address])
-            return picture(load(next(Path(folder).iterdir()), LONGEST))
+            return _recording(load(next(Path(folder).iterdir()), LONGEST))
         except (yt_dlp.utils.YoutubeDLError, OSError, StopIteration, AudioError):
             return None
 
 
-def preview_picture(address: str) -> np.ndarray | None:
+def _recording(samples: np.ndarray) -> Recording:
+    return Recording(picture(samples), tone(samples))
+
+
+def preview(address: str) -> Recording | None:
     if _on_soundcloud(address):
         return _whole_track(address)
     try:
         with tempfile.NamedTemporaryFile(suffix=".m4a") as file:
             file.write(_get(address))
             file.flush()
-            return picture(load(file.name, 40))
+            return _recording(load(file.name, 40))
     except (OSError, ValueError, AudioError):
         return None
