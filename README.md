@@ -37,13 +37,28 @@ has been tested.
 
 For links it first tries names from the page and from TikTok comments. These are only believed when step 3 agrees.
 
-@@RESULTS@@
+## Results
+
+24 clips from 12 well-known songs, in December 2026. Each was sped up, slowed with echo, pitched, changed in tempo, buried
+in noise or filtered like a phone speaker.
+
+| | Right song and artist | Right title, but a cover or bootleg | Wrong song | Nothing |
+|---|---|---|---|---|
+| One plain Shazam lookup | 5 | 8 | 4 | 7 |
+| Name That Edit, first run | 21 | 0 | 0 | 3 |
+| Name That Edit, now | 23 | 0 | 0 | 1 |
+
+The three misses in the first run had the pitch raised and the tempo lowered separately. They led to two fixes, and only
+those three clips were run again. One of them was checked by replaying Shazam's recorded answers. Three new clips with
+other pitch and tempo mixes were also found, one of them in a replay.
+
+This is a small test, and it favours the "confirmed" step, because the clips were cut from the previews it compares with.
 
 ## Good to know
 
 - "Confirmed" means the recording matched. "Likely" means separate lookups agreed. "Not sure" means one lookup said so.
 - A clip can only be confirmed when it overlaps the part of the song in the preview.
-- Shazam allows about three lookups a minute, so a hard clip can take three minutes or more. Easy ones take seconds.
+- Shazam allows about three lookups a minute, so a hard clip can take four minutes or more. Easy ones take seconds.
 - It uses Shazam through [shazamio](https://github.com/shazamio/ShazamIO), which is not official and could stop working.
 - Shazam gets a fingerprint of the clip, not the sound. Song names are searched on Apple's site. Recordings and
   downloads are deleted straight after.

@@ -79,6 +79,13 @@ def test_common_speeds_are_guessed_in_the_first_two_lookups(speed):
     assert any(abs(e.tempo / speed - 1) < 0.02 and e.tempo == e.pitch for e in ranked_edits(offset)[:8])
 
 
+@pytest.mark.parametrize("semitones,tempo", [(4, 0.85), (-3, 1.12), (2, 0.9), (-4, 1.18), (0, 1.2), (3, 1), (-5, 1)])
+def test_separate_changes_are_guessed_before_the_lookups_run_out(semitones, tempo):
+    guessed = ranked_edits(0.0)[:40]
+    assert any(abs(e.tempo / tempo - 1) < 0.045 and abs(12 * np.log2(e.pitch) - semitones) < 0.5
+               for e in guessed)
+
+
 def test_silence_has_no_tuning():
     assert off_tune(np.zeros(RATE * 3, np.float32)) == (0.0, 0.0)
 
@@ -106,6 +113,15 @@ def test_edited_release_leads_to_the_original(songs):
     result = finder(songs, Heard("Right (Sped Up)", "X", "", "", 0.0),
                     listed=[Song("Other", "C", "other"), Song("Right", "B", "right")]).find(clip)
     assert (result.title, result.artist, result.heard_as) == ("Right", "B", "Right (Sped Up)")
+
+
+def test_remix_leads_to_the_original(songs):
+    search = finder(songs, Heard("Right (House Remix)", "X", "", "", 0.02))
+    search.search = lambda words: [Song("Right", "B", "right")] if words == "Right" else []
+    result = search.find(songs["right"][:14 * RATE])
+    assert (result.artist, result.certainty, result.lookups) == ("B", "confirmed", 1)
+    assert find.bare_title("Resonance - Johnny Silverhand") == "Resonance"
+    assert find.bare_title("(I Can't Get No) Satisfaction") == "(I Can't Get No) Satisfaction"
 
 
 def test_one_unproven_answer_is_unsure_and_two_are_likely(songs):
@@ -137,7 +153,7 @@ def test_mashup_names_are_split_and_each_song_is_checked(songs):
 def test_lookups_stop_at_the_limit_and_failure_is_not_no_match(songs):
     clip = songs["right"][:14 * RATE]
     result = finder(songs).find(clip)
-    assert (result.title, result.lookups, result.problem) == ("", 9, "")
+    assert (result.title, result.lookups, result.problem) == ("", 11, "")
     assert finder(songs, LookupFailed("offline")).find(clip).problem == "offline"
 
 

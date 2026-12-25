@@ -46,6 +46,12 @@ def plain_title(title: str) -> str:
     return " ".join(title.split()).strip(" -–+|~")
 
 
+def bare_title(title: str) -> str:
+    """The title without brackets or anything after a dash. Remixes and covers
+    are often named that way, and the original may be what is in the clip."""
+    return " ".join(re.split(r"[(\[]|\s[-–]\s", title)[0].split()) or title
+
+
 @dataclass
 class Result:
     title: str = ""
@@ -67,7 +73,7 @@ class Finder:
     def __init__(self, shazam: Shazam | None = None, say: Callable[[str], None] = lambda text: None,
                  search: Callable[..., list[store.Song]] = store.search,
                  preview: Callable[[str], np.ndarray | None] = store.preview_picture,
-                 most_lookups: int = 9) -> None:
+                 most_lookups: int = 11) -> None:
         self.say = say
         self.shazam = shazam or Shazam(say)
         self.search, self.preview = search, preview
@@ -169,7 +175,7 @@ class Finder:
                           like.speed, like.semitones)
         if edited:
             self.say(f"Heard “{heard.title}”, looking for the original")
-        for words in dict.fromkeys([f"{title} {heard.artist}", title]):
+        for words in dict.fromkeys([f"{title} {heard.artist}", title, bare_title(title)]):
             if found := self._by_name(words):
                 found.heard_as = heard.title if edited else ""
                 return found

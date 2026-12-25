@@ -43,8 +43,9 @@ def ranked_edits(off_tune: float) -> list[Edit]:
     for whole, often in {2: .4, -2: .4, 3: .38, -3: .38, 1: .36, -1: .36, 4: .34, -4: .34,
                          5: .2, -5: .2}.items():
         scored.append((often * in_tune + 0.02, Edit(2 ** ((whole + off_tune) / 12), 1.0)))
+    # Both changed separately, which is rarer than either alone.
     for whole in (2, -2, 3, -3, 4, -4):
         for tempo in (1.15, 0.87):
-            scored.append((0.015, Edit(2 ** ((whole + off_tune) / 12), tempo)))
+            scored.append((0.21 * in_tune + 0.015, Edit(2 ** ((whole + off_tune) / 12), tempo)))
     scored.sort(key=lambda item: -item[0])
     return [edit for _, edit in scored]
