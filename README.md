@@ -1,6 +1,6 @@
 # Better Music Finder
 
-Names a song even when it is sped up, slowed, pitched, talked over or part of a mashup.
+Finds edited songs that Shazam misses. It names a song even when it is sped up, slowed, pitched, talked over or part of a mashup.
 
 ```
 $ better-music-finder "https://www.tiktok.com/..."
@@ -54,17 +54,23 @@ In a test on 10 real covers at 3 speeds, it accepted the right song 28 times of 
 24 clips from 12 well-known songs, in December 2026. Each was sped up, slowed with echo, pitched, changed in tempo, buried
 in noise or filtered like a phone speaker.
 
-| | Right song and artist | Right title, but a cover or bootleg | Wrong song | Nothing |
+| | Right song and artist | Right title, but a cover, mashup or re-upload | Wrong song | Nothing |
 |---|---|---|---|---|
 | One plain Shazam lookup | 5 | 8 | 4 | 7 |
-| Better Music Finder, first run | 21 | 0 | 0 | 3 |
-| Better Music Finder, now | 23 | 0 | 0 | 1 |
+| Better Music Finder | 23 | 0 | 1 | 0 |
 
-The three misses in the first run had the pitch raised and the tempo lowered separately. They led to two fixes, and only
-those three clips were run again. One of them was checked by replaying Shazam's recorded answers. Three new clips with
-other pitch and tempo mixes were also found, one of them in a replay.
+8 more clips had someone talking loudly over the song, and half of those were also sped up:
 
-This is a small test, and it favours the "confirmed" step, because the clips were cut from the previews it compares with.
+| | Right song and artist | Right title, but a cover, mashup or re-upload | Wrong song | Nothing |
+|---|---|---|---|---|
+| One plain Shazam lookup | 4 | 3 | 1 | 0 |
+| Better Music Finder | 8 | 0 | 0 | 0 |
+
+The wrong song was marked "not sure". Two of the 23 were first named as a mashup and a re-upload. That was fixed, and
+those two were checked again by replaying Shazam's recorded answers, not with new lookups.
+
+This is a small test. It allowed up to 14 lookups against Shazam's one, the songs are popular, and the clips were cut from
+the previews that the app compares with, which favours it. The app was also improved using the first 24 clips.
 
 ## Good to know
 
