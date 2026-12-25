@@ -1,0 +1,132 @@
+"""A small page in the browser, served only to this computer."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import tempfile
+import threading
+import webbrowser
+from dataclasses import asdict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from .audio import AudioError, load
+from .cli import in_words
+from .find import Finder
+from .shazam import Shazam
+from .sources import from_link, is_link, listen
+
+LARGEST = 300_000_000
+
+
+class Job:
+    """One search at a time, because lookups are limited."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.state: dict[str, Any] = {"busy": False, "step": "", "lines": [], "result": None}
+
+    def start(self, get: Any) -> bool:
+        with self.lock:
+            if self.state["busy"]:
+                return False
+            self.state = {"busy": True, "step": "Starting", "lines": [], "result": None}
+        threading.Thread(target=self._work, args=(get,), daemon=True).start()
+        return True
+
+    def say(self, text: str) -> None:
+        self.state["step"] = text
+
+    def _work(self, get: Any) -> None:
+        lines, found = ["Something went wrong."], None
+        try:
+            samples, names = get(self.say)
+            result = Finder(Shazam(self.say), self.say).find(samples, names)
+            lines, found = in_words(result), asdict(result)
+        except AudioError as problem:
+            lines = [f"Sorry, {problem}"]
+        except Exception as problem:
+            lines = [f"Something went wrong: {type(problem).__name__}: {problem}"]
+        finally:
+            self.state = {"busy": False, "step": "", "lines": lines, "result": found}
+
+
+def make_server(job: Job, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
+    key = secrets.token_urlsafe(16)
+    page = (Path(__file__).parent / "page.html").read_text(encoding="utf-8")
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args: Any) -> None: ...
+
+        def _send(self, status: int, body: bytes, kind: str = "application/json") -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _allowed(self) -> bool:
+            # Other websites can't read the key, so they can't start a recording.
+            given = self.headers.get("X-Key", "").encode()
+            if (self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+                    and secrets.compare_digest(given, key.encode())):
+                return True
+            self._send(403, b"{}")
+            return False
+
+        def do_GET(self) -> None:
+            if self.path == f"/{key}":
+                self._send(200, page.replace("{{KEY}}", key).encode(), "text/html; charset=utf-8")
+            elif self.path == "/state":
+                if self._allowed():
+                    self._send(200, json.dumps(job.state).encode())
+            else:
+                self._send(404, b"{}")
+
+        def do_POST(self) -> None:
+            if not self._allowed():
+                return
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                size = -1
+            if not 0 <= size <= LARGEST:
+                self.close_connection = True
+                return self._send(413, b"{}")
+            body = self.rfile.read(size)
+            if self.path in ("/listen", "/mic"):
+                microphone = self.path == "/mic"
+
+                def get(say: Any) -> Any:
+                    say("Recording for 15 seconds")
+                    return listen(15, microphone), []
+            elif self.path == "/link" and is_link(link := body.decode(errors="replace").strip()):
+                def get(say: Any) -> Any:
+                    say("Opening the link")
+                    return from_link(link)
+            elif self.path == "/file" and body:
+                def get(say: Any) -> Any:
+                    with tempfile.NamedTemporaryFile(prefix="name-that-edit-") as file:
+                        file.write(body)
+                        file.flush()
+                        return load(file.name), []
+            else:
+                return self._send(400, b'{"error": "That is not a link or a file."}')
+            self._send(200 if job.start(get) else 409, b"{}")
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return server, f"http://127.0.0.1:{server.server_port}/{key}"
+
+
+def run() -> int:
+    server, address = make_server(Job())
+    print(f"Name That Edit is open at {address}\nPress Ctrl+C to close it.", flush=True)
+    webbrowser.open(address)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0

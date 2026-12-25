@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Name That Edit</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f3ee;--ink:#1d1b19;--soft:#6a645c;--line:#d9d2c6;--go:#c2410c;--on:#fff;--card:#fffdf9}
+@media(prefers-color-scheme:dark){:root{--bg:#191714;--ink:#f3eee6;--soft:#a89f92;--line:#3a352e;--go:#fb923c;--on:#1d1207;--card:#23201b}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{width:min(520px,100%)}h1{font-size:28px;margin:0 0 4px}p{margin:0;color:var(--soft)}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;padding:11px 16px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--go);outline-offset:2px}button:disabled{opacity:.5;cursor:default}
+#listen{width:100%;margin:24px 0 12px;padding:22px;font-size:20px;font-weight:650;background:var(--go);color:var(--on);border:0}
+.row{display:flex;gap:8px;margin-bottom:12px}.row>*{flex:1}.row .fit{flex:0 0 auto}
+input[type=url]{font:inherit;min-width:0;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit}
+#out{min-height:150px;margin-top:20px;padding-top:20px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#out h2{margin:0;font-size:24px;line-height:1.25}#out .edit{color:var(--go);font-weight:650;margin:6px 0}a{color:var(--go)}
+body.drop{outline:4px dashed var(--go);outline-offset:-12px}
+</style></head><body><main>
+<h1>Name That Edit</h1><p>Finds the song, even when it is sped up, slowed or pitched.</p>
+<button id="listen">Listen to this computer</button>
+<div class="row"><button id="mic">Use microphone</button><button id="pick">Choose a file</button><input id="file" type="file" accept="audio/*,video/*" hidden></div>
+<form class="row"><input type="url" id="link" aria-label="Link to a video" placeholder="Paste a TikTok or YouTube link" required><button class="fit">Find</button></form>
+<div id="out" aria-live="polite"><p>Play something and press Listen, or drop a file here.</p></div>
+</main><script>
+const key="{{KEY}}",$=s=>document.querySelector(s),out=$("#out"),buttons=[...document.querySelectorAll("button")];
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+const busy=on=>buttons.forEach(b=>b.disabled=on);
+async function send(path,body){busy(true);out.replaceChildren(el("p","Starting"));
+ try{const r=await fetch(path,{method:"POST",headers:{"X-Key":key},body});
+  if(!r.ok){out.replaceChildren(el("p",r.status==409?"Another search is still running.":"That did not work. Check the link or file."));if(r.status!=409)return busy(false)}watch()}
+ catch{gone()}}
+function gone(){busy(false);out.replaceChildren(el("p","The app was closed. Start it again to continue."))}
+async function watch(){let s;try{s=await(await fetch("/state",{headers:{"X-Key":key}})).json()}catch{return gone()}
+ if(s.busy){out.replaceChildren(el("p",s.step));return setTimeout(watch,500)}
+ busy(false);show(s)}
+function show(s){const r=s.result;out.replaceChildren();s.lines.forEach((t,i)=>{
+ if(r&&r.title&&i==0){out.append(el("h2",r.title),el("p",r.artist))}
+ else if(t.startsWith("This clip: "))out.append(el("div",t.slice(11).replace(/^./,c=>c.toUpperCase()),"edit"));
+ else if(/^https:\/\//.test(t)){const a=el("a","Open the song");a.href=t;a.target="_blank";a.rel="noreferrer";out.append(a)}
+ else out.append(el("p",t))})}
+$("#listen").onclick=()=>send("/listen");$("#mic").onclick=()=>send("/mic");$("#pick").onclick=()=>$("#file").click();
+$("#file").onchange=e=>{const f=e.target.files[0];if(f)send("/file",f);e.target.value=""};
+$("form").onsubmit=e=>{e.preventDefault();send("/link",$("#link").value.trim())};
+ondragover=e=>{e.preventDefault();document.body.classList.add("drop")};ondragleave=()=>document.body.classList.remove("drop");
+ondrop=e=>{e.preventDefault();document.body.classList.remove("drop");const f=e.dataTransfer.files[0];if(f&&!$("#listen").disabled)send("/file",f)};
+</script></body></html>
